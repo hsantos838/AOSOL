@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Controle de Loja - AOSOL</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f6f8; margin: 0; padding: 20px; color: #333; }
+        h1 { text-align: center; color: #444; margin-bottom: 20px; }
+        h2 { border-bottom: 2px solid #ff7675; padding-bottom: 5px; margin-top:0; font-size: 1.1rem; }
+        
+        .container { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; }
+        .box { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); flex: 1; min-width: 320px; }
+        .box-full { width: 100%; flex: none; max-width: 1100px; }
+        
+        input, select, button { padding: 10px; margin: 5px 0; width: 100%; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box; }
+        .row { display: flex; gap: 5px; }
+        
+        button { background: #ff7675; color: white; border: none; cursor: pointer; font-weight: bold; transition:0.2s; }
+        button:hover { background: #d63031; }
+        .btn-small { padding: 4px 8px; font-size: 11px; width: auto; margin-right: 2px; }
+        .btn-outline { background: transparent; border: 1px solid #ff7675; color: #ff7675; }
+        .btn-danger { background: #ff4d4d; }
+
+        .relatorio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 15px; }
+        .card-info { background: #fff0f0; padding: 10px; border-radius: 8px; text-align: center; border: 1px solid #ffdcdc; }
+        .card-info span { font-size: 18px; font-weight: bold; color: #d63031; display: block; }
+        
+        .grid-estoque { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-top: 10px; }
+        .produto-card { border: 1px solid #eee; padding: 8px; border-radius: 8px; text-align: center; background: #fff; font-size: 12px; }
+        .produto-card img { width: 100%; height: 110px; object-fit: cover; border-radius: 5px; cursor: pointer; margin-bottom: 5px; }
+        
+        .item-lista { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #eee; font-size: 13px; }
+        .badge { display: inline-block; padding: 2px 5px; background: #eee; border-radius: 4px; font-size: 10px; margin: 2px; }
+        
+        #historicoVisual { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 20px; border-radius: 10px; box-shadow: 0 0 20px rgba(0,0,0,0.3); z-index: 100; max-height: 80vh; overflow-y: auto; width: 400px; display: none; }
+    </style>
+</head>
+<body>
+
+<h1>Controle de Loja - AOSOL</h1>
+
+<div class="container">
+    <div class="box box-full">
+        <h2>Financeiro e Relatórios</h2>
+        <div class="relatorio-grid">
+            <div class="card-info">Hoje<span id="vendaHoje">R$ 0,00</span></div>
+            <div class="card-info">Mês Atual<span id="vendaMes">R$ 0,00</span></div>
+            <div class="card-info">Lucro Mês<span id="lucroMes">R$ 0,00</span></div>
+            <div class="card-info">Total Clientes<span id="totalClientes">0</span></div>
+        </div>
+        <div class="row">
+            <input type="date" id="filtroData" style="width: auto" onchange="listarVendasPorData()">
+            <div id="resumoDia" style="padding: 10px; font-weight: bold; color: #d63031;"></div>
+        </div>
+        <div id="listaVendasDia" style="max-height: 150px; overflow-y: auto; background: #f9f9f9; padding: 5px; border-radius: 5px; font-size: 12px;"></div>
+    </div>
+
+    <div class="box">
+        <h2>Nova Venda</h2>
+        <input id="clienteNome" placeholder="Nome do Cliente" list="listaSugestaoClientes">
+        <datalist id="listaSugestaoClientes"></datalist>
+        
+        <select id="pagamentoTipo"><option>Pix</option><option>Dinheiro</option><option>Cartão</option></select>
+        
+        <div id="containerCarrinho" style="border:1px dashed #ccc; padding:10px; min-height:60px; margin-bottom: 10px;"></div>
+        <h3 style="margin:0">Total: R$ <span id="totalVenda">0.00</span></h3>
+        <button onclick="finalizarVenda()" style="margin-top:10px; background: #2ecc71;">FINALIZAR VENDA</button>
+    </div>
+
+    <div class="box">
+        <h2>Cadastro de Produto</h2>
+        <input id="pNome" placeholder="Modelo/Nome">
+        <div class="row">
+            <input id="pCor" placeholder="Cor">
+            <input id="pTam" placeholder="Tam">
+        </div>
+        <div class="row">
+            <input id="pPreco" type="number" placeholder="Venda">
+            <input id="pCusto" type="number" placeholder="Custo">
+            <input id="pQtd" type="number" placeholder="Qtd">
+        </div>
+        <input type="file" id="pFoto" accept="image/*">
+        <button onclick="adicionarProduto()" class="btn-outline">Salvar Produto</button>
+        <div id="listaEstoque" class="grid-estoque"></div>
+    </div>
+
+    <div class="box">
+        <h2>Gerenciar Clientes</h2>
+        <div id="listaClientes" style="max-height: 400px; overflow-y: auto;"></div>
+    </div>
+</div>
+
+<div id="historicoVisual"></div>
+
+<script>
+    const fs = require('fs');
+    const path = require('path');
+
+    // Configuração de Pastas e Arquivos
+    const pastaDados = path.join(process.env.APPDATA, 'AOSOL_Dados');
+    if (!fs.existsSync(pastaDados)) fs.mkdirSync(pastaDados, { recursive: true });
+
+    const arqEstoque = path.join(pastaDados, 'estoque.json');
+    const arqVendas = path.join(pastaDados, 'vendas.json');
+    const arqClientes = path.join(pastaDados, 'clientes.json');
+
+    let estoque = fs.existsSync(arqEstoque) ? JSON.parse(fs.readFileSync(arqEstoque)) : [];
+    let vendas = fs.existsSync(arqVendas) ? JSON.parse(fs.readFileSync(arqVendas)) : [];
+    let clientes = fs.existsSync(arqClientes) ? JSON.parse(fs.readFileSync(arqClientes)) : [];
+    let carrinho = [];
+
+    function salvarTudo() {
+        fs.writeFileSync(arqEstoque, JSON.stringify(estoque, null, 2));
+        fs.writeFileSync(arqVendas, JSON.stringify(vendas, null, 2));
+        fs.writeFileSync(arqClientes, JSON.stringify(clientes, null, 2));
+        atualizarTela();
+    }
+
+    // --- FUNÇÕES DE PRODUTO ---
+    function adicionarProduto() {
+        const nome = document.getElementById('pNome').value;
+        if(!nome) return;
+        const fotoInput = document.getElementById('pFoto');
+        
+        estoque.push({
+            id: Date.now(),
+            nome: nome,
+            cor: document.getElementById('pCor').value || "-",
+            tamanho: document.getElementById('pTam').value || "-",
+            preco: Number(document.getElementById('pPreco').value) || 0,
+            custo: Number(document.getElementById('pCusto').value) || 0,
+            qtd: Number(document.getElementById('pQtd').value) || 0,
+            foto: fotoInput.files.length > 0 ? fotoInput.files[0].path : ""
+        });
+
+        // Limpar
+        ['pNome','pCor','pTam','pPreco','pCusto','pQtd','pFoto'].forEach(id => document.getElementById(id).value = "");
+        salvarTudo();
+    }
+
+    // --- FUNÇÕES DE VENDA ---
+    function adicionarAoCarrinho(id) {
+        let p = estoque.find(x => x.id === id);
+        if(p.qtd > 0) {
+            p.qtd--;
+            carrinho.push({...p});
+            atualizarCarrinho();
+            atualizarTela();
+        } else { alert("Sem estoque!"); }
+    }
+
+    function atualizarCarrinho() {
+        const container = document.getElementById('containerCarrinho');
+        container.innerHTML = "";
+        let total = 0;
+        carrinho.forEach((item, idx) => {
+            total += item.preco;
+            container.innerHTML += `<div class="item-lista">${item.nome} (${item.tamanho}) <span>R$ ${item.preco.toFixed(2)} <button class="btn-small btn-danger" onclick="removerCarrinho(${idx})">x</button></span></div>`;
+        });
+        document.getElementById('totalVenda').innerText = total.toFixed(2);
+    }
+
+    function removerCarrinho(idx) {
+        let p = estoque.find(x => x.id === carrinho[idx].id);
+        if(p) p.qtd++;
+        carrinho.splice(idx, 1);
+        atualizarCarrinho();
+        atualizarTela();
+    }
+
+    function finalizarVenda() {
+        if(carrinho.length === 0) return;
+        const nomeC = document.getElementById('clienteNome').value || "Consumidor";
+        
+        const novaVenda = {
+            id: Date.now(),
+            data: new Date().toISOString(),
+            cliente: nomeC,
+            total: carrinho.reduce((a,b) => a + b.preco, 0),
+            lucro: carrinho.reduce((a,b) => a + (b.preco - b.custo), 0),
+            pagamento: document.getElementById('pagamentoTipo').value,
+            itens: carrinho.map(i => `${i.nome} (${i.tamanho})`)
+        };
+
+        vendas.push(novaVenda);
+        
+        // Atualiza Clientes
+        if(!clientes.find(c => c.nome.toLowerCase() === nomeC.toLowerCase())) {
+            clientes.push({ nome: nomeC, cadastro: new Date().toLocaleDateString() });
+        }
+
+        carrinho = [];
+        document.getElementById('clienteNome').value = "";
+        atualizarCarrinho();
+        salvarTudo();
+        alert("Venda registrada!");
+    }
+
+    // --- RELATÓRIOS E CLIENTES ---
+    function listarVendasPorData() {
+        const dataFiltro = document.getElementById('filtroData').value;
+        const lista = document.getElementById('listaVendasDia');
+        lista.innerHTML = "";
+        
+        let filtradas = vendas.filter(v => v.data.split('T')[0] === dataFiltro);
+        let soma = 0;
+
+        filtradas.forEach(v => {
+            soma += v.total;
+            lista.innerHTML += `<div class="item-lista"><b>${v.cliente}</b> - R$ ${v.total.toFixed(2)} (${v.pagamento}) <button class="btn-small btn-danger" onclick="cancelarVenda(${v.id})">Estornar</button></div>`;
+        });
+        document.getElementById('resumoDia').innerText = `Total do dia: R$ ${soma.toFixed(2)}`;
+    }
+
+    function cancelarVenda(id) {
+        if(confirm("Deseja cancelar esta venda? O valor será removido dos relatórios.")) {
+            vendas = vendas.filter(v => v.id !== id);
+            salvarTudo();
+            listarVendasPorData();
+        }
+    }
+
+    function verHistorico(nome) {
+        const modal = document.getElementById('historicoVisual');
+        modal.style.display = "block";
+        let hist = vendas.filter(v => v.cliente === nome);
+        let total = hist.reduce((a,b) => a + b.total, 0);
+
+        modal.innerHTML = `<h3>Histórico: ${nome}</h3><hr>`;
+        if(hist.length === 0) modal.innerHTML += "Nenhuma compra.";
+        hist.forEach(h => {
+            modal.innerHTML += `<div style="font-size:12px; margin-bottom:10px;">
+                <b>Data:</b> ${new Date(h.data).toLocaleDateString()}<br>
+                <b>Itens:</b> ${h.itens.join(', ')}<br>
+                <b>Total:</b> R$ ${h.total.toFixed(2)} (${h.pagamento})
+            </div><hr>`;
+        });
+        modal.innerHTML += `<b>Total Gasto: R$ ${total.toFixed(2)}</b><br><br>
+            <button onclick="document.getElementById('historicoVisual').style.display='none'">Fechar</button>`;
+    }
+
+    function atualizarTela() {
+        // Estoque
+        const divEstoque = document.getElementById('listaEstoque');
+        divEstoque.innerHTML = "";
+        estoque.forEach(p => {
+            const img = p.foto ? `file://${p.foto.replace(/\\/g, '/')}` : "https://via.placeholder.com/150?text=Sem+Foto";
+            divEstoque.innerHTML += `<div class="produto-card">
+                <img src="${img}" onclick="adicionarAoCarrinho(${p.id})">
+                <strong>${p.nome}</strong><br>
+                <span class="badge">${p.cor}</span> <span class="badge">${p.tamanho}</span><br>
+                <b>R$ ${p.preco.toFixed(2)}</b><br><small>Qtd: ${p.qtd}</small><br>
+                <button class="btn-small btn-danger" onclick="removerEstoque(${p.id})">Remover</button>
+            </div>`;
+        });
+
+        // Clientes e Datalist
+        const divClientes = document.getElementById('listaClientes');
+        const dList = document.getElementById('listaSugestaoClientes');
+        divClientes.innerHTML = ""; dList.innerHTML = "";
+        
+        clientes.forEach(c => {
+            dList.innerHTML += `<option value="${c.nome}">`;
+            divClientes.innerHTML += `<div class="item-lista">
+                <span>${c.nome} <br><small>Desde: ${c.cadastro || '—'}</small></span>
+                <button class="btn-small btn-outline" onclick="verHistorico('${c.nome}')">Ver Histórico</button>
+            </div>`;
+        });
+
+        // Financeiro
+        const hoje = new Date().toLocaleDateString();
+        const vHoje = vendas.filter(v => new Date(v.data).toLocaleDateString() === hoje);
+        const vMes = vendas.filter(v => new Date(v.data).getMonth() === new Date().getMonth());
+
+        document.getElementById('vendaHoje').innerText = `R$ ${vHoje.reduce((a,b) => a + b.total, 0).toFixed(2)}`;
+        document.getElementById('vendaMes').innerText = `R$ ${vMes.reduce((a,b) => a + b.total, 0).toFixed(2)}`;
+        document.getElementById('lucroMes').innerText = `R$ ${vMes.reduce((a,b) => a + b.lucro, 0).toFixed(2)}`;
+        document.getElementById('totalClientes').innerText = clientes.length;
+    }
+
+    function removerEstoque(id) {
+        if(confirm("Apagar produto?")) { estoque = estoque.filter(p => p.id !== id); salvarTudo(); }
+    }
+
+    atualizarTela();
+</script>
+</body>
+</html>

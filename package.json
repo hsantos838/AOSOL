@@ -1,0 +1,24 @@
+{
+  "name": "controle-biquini",
+  "version": "1.0.0",
+  "description": "Sistema de controle de estoque AOSOL",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "author": "Henrique",
+  "license": "ISC",
+  "devDependencies": {
+    "electron": "^28.0.0",
+    "electron-builder": "^24.0.0"
+  },
+  "build": {
+    "appId": "com.aosol.controle",
+    "productName": "Controle AOSOL",
+    "win": {
+      "target": "nsis",
+      "icon": "icone.ico"
+    }
+  }
+}
